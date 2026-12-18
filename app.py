@@ -241,6 +241,34 @@ div[data-testid="stMetricValue"] div {
     font-weight: 800 !important;
 }
 
+
+/* FORCE DASHBOARD METRICS READABILITY */
+div[data-testid="stMetric"] {
+    background: #ffffff !important;
+    border: 1px solid #e2e5f0 !important;
+    border-radius: 13px !important;
+    padding: 18px !important;
+}
+
+/* Metric labels: Saved documents, Workspace */
+div[data-testid="stMetric"] [data-testid="stMetricLabel"],
+div[data-testid="stMetric"] [data-testid="stMetricLabel"] *,
+div[data-testid="stMetric"] label,
+div[data-testid="stMetric"] label * {
+    color: #303957 !important;
+    opacity: 1 !important;
+    font-weight: 700 !important;
+}
+
+/* Metric values: 0, Personal */
+div[data-testid="stMetric"] [data-testid="stMetricValue"],
+div[data-testid="stMetric"] [data-testid="stMetricValue"] *,
+div[data-testid="stMetric"] [data-testid="stMetricDelta"] {
+    color: #202744 !important;
+    opacity: 1 !important;
+    font-weight: 800 !important;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
