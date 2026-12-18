@@ -201,6 +201,46 @@ div[data-testid="stRadio"] [role="radiogroup"] {
     font-weight: 700 !important;
 }
 
+
+/* SIDEBAR NAVIGATION READABILITY */
+[data-testid="stSidebar"] [data-testid="stRadio"] label,
+[data-testid="stSidebar"] [data-testid="stRadio"] label p,
+[data-testid="stSidebar"] [data-testid="stRadio"] label span {
+    color: #ffffff !important;
+    font-weight: 600 !important;
+    opacity: 1 !important;
+}
+
+/* Sidebar navigation spacing */
+[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] {
+    gap: 10px;
+}
+
+/* DASHBOARD METRIC CARDS */
+div[data-testid="stMetric"] {
+    background-color: #ffffff !important;
+    border: 1px solid #e2e5f0 !important;
+    border-radius: 13px !important;
+    padding: 18px !important;
+}
+
+/* Saved documents and Workspace labels */
+div[data-testid="stMetricLabel"],
+div[data-testid="stMetricLabel"] p,
+div[data-testid="stMetricLabel"] label {
+    color: #424b68 !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    opacity: 1 !important;
+}
+
+/* Metric values */
+div[data-testid="stMetricValue"],
+div[data-testid="stMetricValue"] div {
+    color: #202744 !important;
+    font-weight: 800 !important;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
