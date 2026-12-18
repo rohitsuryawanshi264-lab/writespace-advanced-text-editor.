@@ -183,10 +183,14 @@ def auth_page():
     with right:
         st.write("")
         st.write("")
-        mode = st.radio("Choose", ["Login", "Create account"], horizontal=True,
-                        label_visibility="collapsed",
-                        index=0 if st.session_state.auth_mode == "Login" else 1)
-        st.session_state.auth_mode = mode
+      mode = st.radio(
+    "Select an option",
+    ["Login", "Create account"],
+    horizontal=True,
+    label_visibility="visible",
+    key="auth_mode_selector"
+)
+st.session_state.auth_mode = mode
         if mode == "Login":
             st.markdown('<div class="eyebrow">WELCOME BACK</div>', unsafe_allow_html=True)
             st.header("Sign in to your space")
