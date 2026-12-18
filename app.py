@@ -639,7 +639,7 @@ if st.session_state.show_new_document_warning:
             st.session_state.editor_content = current_text
             st.session_state.previous_editor_value = current_text
             st.session_state.saved_editor_title = title
-st.session_state.saved_editor_content = current_text
+            st.session_state.saved_editor_content = current_text
             st.success("Document saved successfully.")
     with info_col:
         st.caption("Tip: Use Ctrl/Cmd + Z for Undo and Ctrl/Cmd + Y for Redo after editing.")
