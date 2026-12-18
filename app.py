@@ -163,8 +163,10 @@ def page_header(eyebrow, title, subtitle=""):
         st.markdown(f'<p class="muted">{subtitle}</p>', unsafe_allow_html=True)
 
 # -------------------- AUTH PAGES --------------------
+
 def auth_page():
     left, right = st.columns([1.05, 1], gap="large")
+
     with left:
         st.markdown("""
         <div style="background:linear-gradient(145deg,#17264f,#252c68 65%,#403b91);
@@ -180,25 +182,28 @@ def auth_page():
           <div style="margin-top:45px;color:#d9dcf2;font-size:12px;">✦ &nbsp;Write freely. Think clearly.</div>
         </div>
         """, unsafe_allow_html=True)
+
     with right:
         st.write("")
         st.write("")
-      mode = st.radio(
-    "Select an option",
-    ["Login", "Create account"],
-    horizontal=True,
-    label_visibility="visible",
-    key="auth_mode_selector"
-)
-st.session_state.auth_mode = mode
+
+        mode = st.radio(
+            "Select an option",
+            ["Login", "Create account"],
+            horizontal=True,
+            key="auth_mode_selector"
+        )
+
         if mode == "Login":
             st.markdown('<div class="eyebrow">WELCOME BACK</div>', unsafe_allow_html=True)
             st.header("Sign in to your space")
             st.markdown('<p class="muted">Pick up where your ideas left off.</p>', unsafe_allow_html=True)
+
             with st.form("login_form"):
                 email = st.text_input("Email address", placeholder="you@example.com")
                 password = st.text_input("Password", type="password", placeholder="Enter your password")
                 submitted = st.form_submit_button("Sign in →", type="primary", use_container_width=True)
+
             if submitted:
                 user = authenticate(email.strip(), password)
                 if user:
@@ -209,16 +214,19 @@ st.session_state.auth_mode = mode
                     st.rerun()
                 else:
                     st.error("Incorrect email or password.")
+
         else:
             st.markdown('<div class="eyebrow">GET STARTED</div>', unsafe_allow_html=True)
             st.header("Create your account")
             st.markdown('<p class="muted">A few details and you are ready to write.</p>', unsafe_allow_html=True)
+
             with st.form("register_form"):
                 username = st.text_input("Your name", placeholder="e.g. Alex Morgan")
                 email = st.text_input("Email address", placeholder="you@example.com")
                 password = st.text_input("Password", type="password", placeholder="At least 8 characters")
                 confirm = st.text_input("Confirm password", type="password")
                 submitted = st.form_submit_button("Create account →", type="primary", use_container_width=True)
+
             if submitted:
                 if not username.strip() or not email.strip() or not password:
                     st.error("Please complete all fields.")
@@ -232,11 +240,15 @@ st.session_state.auth_mode = mode
                     ok, message = create_user(username.strip(), email.strip(), password)
                     if ok:
                         st.success(message)
-                        st.session_state.auth_mode = "Login"
                         st.rerun()
                     else:
                         st.error(message)
-        st.markdown('<p class="small-note" style="text-align:center;margin-top:25px;">Your documents are saved to your account.</p>', unsafe_allow_html=True)
+
+        st.markdown(
+            '<p class="small-note" style="text-align:center;margin-top:25px;">Your documents are saved to your account.</p>',
+            unsafe_allow_html=True
+        )
+
 
 # -------------------- EDITOR STATE / DSA STACKS --------------------
 def record_editor_change():
