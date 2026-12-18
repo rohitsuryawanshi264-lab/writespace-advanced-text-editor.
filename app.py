@@ -346,6 +346,22 @@ div[data-testid="stTextInput"] input::placeholder {
     background-color: #eeeaff !important;
     color: #4035b5 !important;
 }
+/* Force Logout button readability */
+[data-testid="stSidebar"] div.stButton button {
+    background: #ffffff !important;
+    color: #202744 !important;
+    border: 2px solid #ffffff !important;
+    opacity: 1 !important;
+}
+
+[data-testid="stSidebar"] div.stButton button p,
+[data-testid="stSidebar"] div.stButton button span,
+[data-testid="stSidebar"] div.stButton button div {
+    color: #202744 !important;
+    -webkit-text-fill-color: #202744 !important;
+    opacity: 1 !important;
+    font-weight: 700 !important;
+}
 </style>
 """, unsafe_allow_html=True)
 
