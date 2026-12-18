@@ -320,6 +320,19 @@ div[data-testid="stTextInput"] input::placeholder {
     opacity: 1 !important;
 }
 
+/* Logout button readability */
+[data-testid="stSidebar"] div.stButton > button {
+    background-color: #ffffff !important;
+    color: #202744 !important;
+    border: 1px solid #d9ddec !important;
+    font-weight: 700 !important;
+    opacity: 1 !important;
+}
+
+[data-testid="stSidebar"] div.stButton > button:hover {
+    background-color: #eeeaff !important;
+    color: #4035b5 !important;
+}
 </style>
 """, unsafe_allow_html=True)
 
