@@ -333,6 +333,19 @@ div[data-testid="stTextInput"] input::placeholder {
     background-color: #eeeaff !important;
     color: #4035b5 !important;
 }
+/* Logout button */
+[data-testid="stSidebar"] button[kind="secondary"] {
+    background-color: #ffffff !important;
+    color: #202744 !important;
+    border: 1px solid #d9ddec !important;
+    font-weight: 700 !important;
+    opacity: 1 !important;
+}
+
+[data-testid="stSidebar"] button[kind="secondary"]:hover {
+    background-color: #eeeaff !important;
+    color: #4035b5 !important;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -492,7 +505,6 @@ def request_new_document():
 
 def cancel_new_document():
     st.session_state.show_new_document_warning = False
-
 
 def editor_page():
     page_header("YOUR WRITING SPACE", "Text Editor", "Keep it simple. Let the words do the work.")
@@ -729,7 +741,7 @@ else:
         st.session_state.page = page
         st.divider()
         st.markdown(f"**{st.session_state.username}**")
-        if st.button("Log out", use_container_width=True):
+        if st.button("Log out", use_container_width=True, type="secondary"):
             for key in list(st.session_state.keys()):
                 del st.session_state[key]
             st.rerun()
