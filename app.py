@@ -434,8 +434,8 @@ def load_editor_document(doc):
     st.session_state.editor_title = doc["title"]
     st.session_state.editor_content = doc["content"]
     st.session_state.saved_editor_title = doc["title"]
-st.session_state.saved_editor_content = doc["content"]
-st.session_state.show_new_document_warning = False
+    st.session_state.saved_editor_content = doc["content"]
+    st.session_state.show_new_document_warning = False
     st.session_state.previous_editor_value = doc["content"]
     st.session_state.undo_stack = []
     st.session_state.redo_stack = []
