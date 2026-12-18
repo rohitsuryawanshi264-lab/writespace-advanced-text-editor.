@@ -1,198 +1,484 @@
-from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify
-from werkzeug.security import generate_password_hash, check_password_hash
-from functools import wraps
+import streamlit as st
 import sqlite3
+import hashlib
+import secrets
+import re
+from datetime import datetime
 from pathlib import Path
 
-app = Flask(__name__)
-app.config["SECRET_KEY"] = "change-this-secret-key-before-deployment"
-DB_PATH = Path(__file__).with_name("editor.db")
+# -------------------- APP CONFIG --------------------
+st.set_page_config(
+    page_title="WriteSpace | Advanced Text Editor",
+    page_icon="✍️",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
 
+DB_PATH = Path(__file__).with_name("writespace.db")
 
-def get_db():
-    conn = sqlite3.connect(DB_PATH)
+# -------------------- DATABASE --------------------
+def get_connection():
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     return conn
 
-
 def init_db():
-    with get_db() as db:
-        db.execute("""
+    with get_connection() as conn:
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 username TEXT NOT NULL UNIQUE,
                 email TEXT NOT NULL UNIQUE,
-                password_hash TEXT NOT NULL
+                salt TEXT NOT NULL,
+                password_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL
             )
         """)
-        db.execute("""
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS documents (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
                 title TEXT NOT NULL,
                 content TEXT NOT NULL DEFAULT '',
-                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL,
                 FOREIGN KEY(user_id) REFERENCES users(id)
             )
         """)
 
+def hash_password(password, salt=None):
+    salt = salt or secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), bytes.fromhex(salt), 200_000
+    ).hex()
+    return salt, digest
 
-def login_required(view):
-    @wraps(view)
-    def wrapped(*args, **kwargs):
-        if "user_id" not in session:
-            return redirect(url_for("login"))
-        return view(*args, **kwargs)
-    return wrapped
+def create_user(username, email, password):
+    salt, digest = hash_password(password)
+    try:
+        with get_connection() as conn:
+            conn.execute(
+                "INSERT INTO users (username,email,salt,password_hash,created_at) VALUES (?,?,?,?,?)",
+                (username, email.lower(), salt, digest, datetime.now().isoformat(timespec="seconds"))
+            )
+        return True, "Account created. Please sign in."
+    except sqlite3.IntegrityError:
+        return False, "That username or email is already registered."
 
+def authenticate(email, password):
+    with get_connection() as conn:
+        user = conn.execute("SELECT * FROM users WHERE email=?", (email.lower(),)).fetchone()
+    if not user:
+        return None
+    _, digest = hash_password(password, user["salt"])
+    return user if secrets.compare_digest(digest, user["password_hash"]) else None
 
-@app.route("/")
-def index():
-    return redirect(url_for("dashboard") if "user_id" in session else url_for("login"))
-
-
-@app.route("/register", methods=["GET", "POST"])
-def register():
-    if request.method == "POST":
-        username = request.form.get("username", "").strip()
-        email = request.form.get("email", "").strip().lower()
-        password = request.form.get("password", "")
-        confirm = request.form.get("confirm_password", "")
-
-        if not username or not email or not password:
-            flash("Please complete all fields.", "error")
-        elif len(password) < 8:
-            flash("Use a password with at least 8 characters.", "error")
-        elif password != confirm:
-            flash("Passwords do not match.", "error")
-        else:
-            try:
-                with get_db() as db:
-                    cur = db.execute(
-                        "INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)",
-                        (username, email, generate_password_hash(password))
-                    )
-                    session["user_id"] = cur.lastrowid
-                    session["username"] = username
-                return redirect(url_for("dashboard"))
-            except sqlite3.IntegrityError:
-                flash("That username or email is already registered.", "error")
-    return render_template("register.html")
-
-
-@app.route("/login", methods=["GET", "POST"])
-def login():
-    if request.method == "POST":
-        email = request.form.get("email", "").strip().lower()
-        password = request.form.get("password", "")
-        with get_db() as db:
-            user = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-        if user and check_password_hash(user["password_hash"], password):
-            session.clear()
-            session["user_id"] = user["id"]
-            session["username"] = user["username"]
-            return redirect(url_for("dashboard"))
-        flash("Incorrect email or password.", "error")
-    return render_template("login.html")
-
-
-@app.route("/logout")
-def logout():
-    session.clear()
-    return redirect(url_for("login"))
-
-
-@app.route("/dashboard")
-@login_required
-def dashboard():
-    with get_db() as db:
-        docs = db.execute(
-            "SELECT id, title, updated_at FROM documents WHERE user_id = ? ORDER BY updated_at DESC LIMIT 6",
-            (session["user_id"],)
+def get_documents(user_id):
+    with get_connection() as conn:
+        return conn.execute(
+            "SELECT id,title,content,updated_at FROM documents WHERE user_id=? ORDER BY updated_at DESC",
+            (user_id,)
         ).fetchall()
-        total = db.execute(
-            "SELECT COUNT(*) AS count FROM documents WHERE user_id = ?",
-            (session["user_id"],)
-        ).fetchone()["count"]
-    return render_template("dashboard.html", docs=docs, total=total)
 
-
-@app.route("/editor")
-@login_required
-def editor():
-    doc_id = request.args.get("doc", type=int)
-    document = None
-    if doc_id:
-        with get_db() as db:
-            document = db.execute(
-                "SELECT * FROM documents WHERE id = ? AND user_id = ?",
-                (doc_id, session["user_id"])
-            ).fetchone()
-        if not document:
-            flash("Document not found.", "error")
-            return redirect(url_for("dashboard"))
-    return render_template("editor.html", document=document)
-
-
-@app.route("/api/documents", methods=["POST"])
-@login_required
-def save_document():
-    data = request.get_json(silent=True) or {}
-    title = (data.get("title") or "Untitled document").strip()[:120]
-    content = data.get("content") or ""
-    if len(content) > 1_000_000:
-        return jsonify({"ok": False, "message": "Document is too large."}), 413
-
-    doc_id = data.get("id")
-    with get_db() as db:
+def save_document(user_id, title, content, doc_id=None):
+    title = title.strip() or "Untitled document"
+    now = datetime.now().isoformat(timespec="seconds")
+    with get_connection() as conn:
         if doc_id:
-            result = db.execute(
-                "UPDATE documents SET title = ?, content = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?",
-                (title or "Untitled document", content, doc_id, session["user_id"])
+            result = conn.execute(
+                "UPDATE documents SET title=?,content=?,updated_at=? WHERE id=? AND user_id=?",
+                (title, content, now, doc_id, user_id)
             )
-            if result.rowcount == 0:
-                return jsonify({"ok": False, "message": "Document not found."}), 404
-        else:
-            cur = db.execute(
-                "INSERT INTO documents (user_id, title, content) VALUES (?, ?, ?)",
-                (session["user_id"], title or "Untitled document", content)
-            )
-            doc_id = cur.lastrowid
-    return jsonify({"ok": True, "id": doc_id, "message": "Saved successfully."})
-
-
-@app.route("/documents")
-@login_required
-def documents():
-    with get_db() as db:
-        docs = db.execute(
-            "SELECT id, title, updated_at FROM documents WHERE user_id = ? ORDER BY updated_at DESC",
-            (session["user_id"],)
-        ).fetchall()
-    return render_template("documents.html", docs=docs)
-
-
-@app.route("/api/documents/<int:doc_id>", methods=["DELETE"])
-@login_required
-def delete_document(doc_id):
-    with get_db() as db:
-        result = db.execute(
-            "DELETE FROM documents WHERE id = ? AND user_id = ?",
-            (doc_id, session["user_id"])
+            if result.rowcount:
+                return doc_id
+        cur = conn.execute(
+            "INSERT INTO documents (user_id,title,content,updated_at) VALUES (?,?,?,?)",
+            (user_id, title, content, now)
         )
-    if result.rowcount == 0:
-        return jsonify({"ok": False, "message": "Document not found."}), 404
-    return jsonify({"ok": True})
+        return cur.lastrowid
 
+def delete_document(user_id, doc_id):
+    with get_connection() as conn:
+        conn.execute("DELETE FROM documents WHERE id=? AND user_id=?", (doc_id, user_id))
 
-@app.route("/profile")
-@login_required
-def profile():
-    with get_db() as db:
-        user = db.execute("SELECT username, email FROM users WHERE id = ?", (session["user_id"],)).fetchone()
-    return render_template("profile.html", user=user)
+init_db()
 
+# -------------------- SESSION STATE --------------------
+defaults = {
+    "authenticated": False,
+    "user_id": None,
+    "username": "",
+    "page": "Dashboard",
+    "editor_content": "",
+    "editor_title": "Untitled document",
+    "current_doc_id": None,
+    "undo_stack": [],
+    "redo_stack": [],
+    "previous_editor_value": "",
+    "editor_initialized": False,
+    "auth_mode": "Login",
+    "flash_message": "",
+}
+for key, value in defaults.items():
+    if key not in st.session_state:
+        st.session_state[key] = value
 
-if __name__ == "__main__":
-    init_db()
-    app.run(debug=True)
+# -------------------- STYLING --------------------
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
+:root { --ink:#202744; --muted:#7c849c; --purple:#6658e8; }
+html, body, [class*="css"] { font-family:'DM Sans',sans-serif; }
+.stApp { background:#f7f8fc; color:var(--ink); }
+[data-testid="stSidebar"] { background:linear-gradient(165deg,#17254d,#111b3b); }
+[data-testid="stSidebar"] * { color:#eef0ff !important; }
+[data-testid="stSidebar"] .stRadio label { padding:8px 10px; border-radius:9px; }
+.block-container { padding-top:2rem; padding-bottom:3rem; max-width:1450px; }
+h1,h2,h3 { font-family:'Manrope',sans-serif !important; letter-spacing:-.5px; color:#202744; }
+.eyebrow { color:#6658e8; font-size:10px; font-weight:800; letter-spacing:1.7px; margin-bottom:8px; }
+.muted { color:#7c849c; font-size:13px; }
+.brand { font-family:'Manrope',sans-serif; font-size:23px; font-weight:800; letter-spacing:-1px; }
+.brand-mark { display:inline-flex; width:34px; height:34px; border-radius:11px; background:linear-gradient(145deg,#8c7cff,#4b59d9); color:white; align-items:center; justify-content:center; margin-right:9px; }
+div.stButton > button, div.stDownloadButton > button { border-radius:9px; border:1px solid #e2e4ef; min-height:40px; font-weight:700; }
+div.stButton > button[kind="primary"] { background:linear-gradient(110deg,#6558e8,#4c6bea); border:0; color:white; }
+div.stButton > button:hover { border-color:#8b80f1; color:#5549cf; }
+div.stButton > button[kind="primary"]:hover { color:white; }
+div[data-testid="stTextArea"] textarea, div[data-testid="stTextInput"] input, div[data-testid="stSelectbox"] > div { border-radius:9px; }
+div[data-testid="stMetric"] { background:white; border:1px solid #e8eaf2; border-radius:13px; padding:15px 17px; }
+div[data-testid="stMetricLabel"] { color:#858ba0; }
+div[data-testid="stMetricValue"] { color:#202744; font-family:'Manrope',sans-serif; }
+.panel { background:white; border:1px solid #e8eaf2; border-radius:15px; padding:20px; }
+.hero { background:linear-gradient(115deg,#27396e,#554bd0 75%,#7668eb); border-radius:17px; padding:26px 29px; color:white; }
+.hero h2 { color:white !important; font-size:25px; }
+.hero p { color:#d6d9fa; }
+div[data-testid="stAlert"] { border-radius:10px; }
+hr { border-color:#e8eaf2; }
+.small-note { color:#9298aa; font-size:11px; }
+</style>
+""", unsafe_allow_html=True)
+
+def page_header(eyebrow, title, subtitle=""):
+    st.markdown(f'<div class="eyebrow">{eyebrow}</div>', unsafe_allow_html=True)
+    st.title(title)
+    if subtitle:
+        st.markdown(f'<p class="muted">{subtitle}</p>', unsafe_allow_html=True)
+
+# -------------------- AUTH PAGES --------------------
+def auth_page():
+    left, right = st.columns([1.05, 1], gap="large")
+    with left:
+        st.markdown("""
+        <div style="background:linear-gradient(145deg,#17264f,#252c68 65%,#403b91);
+        padding:42px 34px;border-radius:20px;color:white;min-height:510px;">
+          <div style="font-family:Manrope;font-size:22px;font-weight:800;">✍️ WriteSpace</div>
+          <div style="margin-top:105px;color:#aaa0ff;font-size:10px;font-weight:800;letter-spacing:2px;">A CLEAR SPACE FOR YOUR IDEAS</div>
+          <div style="font-family:Manrope;font-size:42px;font-weight:800;line-height:1.15;margin-top:16px;">
+            Make room<br>for <span style="color:#a69cff;">great</span> thoughts.
+          </div>
+          <p style="color:#c1c8e4;line-height:1.8;max-width:340px;margin-top:18px;">
+            A calm, simple space to write, edit and keep your ideas organised.
+          </p>
+          <div style="margin-top:45px;color:#d9dcf2;font-size:12px;">✦ &nbsp;Write freely. Think clearly.</div>
+        </div>
+        """, unsafe_allow_html=True)
+    with right:
+        st.write("")
+        st.write("")
+        mode = st.radio("Choose", ["Login", "Create account"], horizontal=True,
+                        label_visibility="collapsed",
+                        index=0 if st.session_state.auth_mode == "Login" else 1)
+        st.session_state.auth_mode = mode
+        if mode == "Login":
+            st.markdown('<div class="eyebrow">WELCOME BACK</div>', unsafe_allow_html=True)
+            st.header("Sign in to your space")
+            st.markdown('<p class="muted">Pick up where your ideas left off.</p>', unsafe_allow_html=True)
+            with st.form("login_form"):
+                email = st.text_input("Email address", placeholder="you@example.com")
+                password = st.text_input("Password", type="password", placeholder="Enter your password")
+                submitted = st.form_submit_button("Sign in →", type="primary", use_container_width=True)
+            if submitted:
+                user = authenticate(email.strip(), password)
+                if user:
+                    st.session_state.authenticated = True
+                    st.session_state.user_id = user["id"]
+                    st.session_state.username = user["username"]
+                    st.session_state.page = "Dashboard"
+                    st.rerun()
+                else:
+                    st.error("Incorrect email or password.")
+        else:
+            st.markdown('<div class="eyebrow">GET STARTED</div>', unsafe_allow_html=True)
+            st.header("Create your account")
+            st.markdown('<p class="muted">A few details and you are ready to write.</p>', unsafe_allow_html=True)
+            with st.form("register_form"):
+                username = st.text_input("Your name", placeholder="e.g. Alex Morgan")
+                email = st.text_input("Email address", placeholder="you@example.com")
+                password = st.text_input("Password", type="password", placeholder="At least 8 characters")
+                confirm = st.text_input("Confirm password", type="password")
+                submitted = st.form_submit_button("Create account →", type="primary", use_container_width=True)
+            if submitted:
+                if not username.strip() or not email.strip() or not password:
+                    st.error("Please complete all fields.")
+                elif len(password) < 8:
+                    st.error("Use a password with at least 8 characters.")
+                elif password != confirm:
+                    st.error("Passwords do not match.")
+                elif "@" not in email or "." not in email.split("@")[-1]:
+                    st.error("Enter a valid email address.")
+                else:
+                    ok, message = create_user(username.strip(), email.strip(), password)
+                    if ok:
+                        st.success(message)
+                        st.session_state.auth_mode = "Login"
+                        st.rerun()
+                    else:
+                        st.error(message)
+        st.markdown('<p class="small-note" style="text-align:center;margin-top:25px;">Your documents are saved to your account.</p>', unsafe_allow_html=True)
+
+# -------------------- EDITOR STATE / DSA STACKS --------------------
+def record_editor_change():
+    new_value = st.session_state.editor_widget
+    old_value = st.session_state.previous_editor_value
+    if new_value != old_value:
+        st.session_state.undo_stack.append(old_value)
+        if len(st.session_state.undo_stack) > 100:
+            st.session_state.undo_stack.pop(0)
+        st.session_state.redo_stack.clear()
+        st.session_state.previous_editor_value = new_value
+        st.session_state.editor_content = new_value
+
+def load_editor_document(doc):
+    st.session_state.current_doc_id = doc["id"]
+    st.session_state.editor_title = doc["title"]
+    st.session_state.editor_content = doc["content"]
+    st.session_state.previous_editor_value = doc["content"]
+    st.session_state.undo_stack = []
+    st.session_state.redo_stack = []
+    st.session_state.editor_initialized = True
+    st.session_state.page = "Text Editor"
+
+def editor_page():
+    page_header("YOUR WRITING SPACE", "Text Editor", "Keep it simple. Let the words do the work.")
+    if not st.session_state.editor_initialized:
+        st.session_state.editor_widget = st.session_state.editor_content
+        st.session_state.editor_initialized = True
+
+    top1, top2 = st.columns([3, 1])
+    with top1:
+        title = st.text_input("Document title", key="editor_title", label_visibility="collapsed",
+                              placeholder="Untitled document")
+    with top2:
+        if st.button("＋ New document", use_container_width=True):
+            st.session_state.current_doc_id = None
+            st.session_state.editor_title = "Untitled document"
+            st.session_state.editor_content = ""
+            st.session_state.previous_editor_value = ""
+            st.session_state.editor_widget = ""
+            st.session_state.undo_stack = []
+            st.session_state.redo_stack = []
+            st.rerun()
+
+    st.markdown('<div class="panel">', unsafe_allow_html=True)
+    tool1, tool2, tool3, tool4, tool5, tool6 = st.columns(6)
+    with tool1:
+        if st.button("↶ Undo", use_container_width=True, disabled=not st.session_state.undo_stack):
+            current = st.session_state.editor_widget
+            previous = st.session_state.undo_stack.pop()
+            st.session_state.redo_stack.append(current)
+            st.session_state.editor_content = previous
+            st.session_state.previous_editor_value = previous
+            st.session_state.editor_widget = previous
+            st.rerun()
+    with tool2:
+        if st.button("↷ Redo", use_container_width=True, disabled=not st.session_state.redo_stack):
+            current = st.session_state.editor_widget
+            following = st.session_state.redo_stack.pop()
+            st.session_state.undo_stack.append(current)
+            st.session_state.editor_content = following
+            st.session_state.previous_editor_value = following
+            st.session_state.editor_widget = following
+            st.rerun()
+    with tool3:
+        if st.button("⌕ Find", use_container_width=True):
+            st.session_state.show_find = not st.session_state.get("show_find", False)
+            st.session_state.show_replace = False
+    with tool4:
+        if st.button("⇄ Replace", use_container_width=True):
+            st.session_state.show_replace = not st.session_state.get("show_replace", False)
+            st.session_state.show_find = True
+    with tool5:
+        content_for_download = st.session_state.get("editor_widget", st.session_state.editor_content)
+        st.download_button("↓ Download", content_for_download, file_name=(title or "document") + ".txt",
+                           mime="text/plain", use_container_width=True)
+    with tool6:
+        if st.button("⌫ Clear", use_container_width=True):
+            st.session_state.undo_stack.append(st.session_state.editor_widget)
+            st.session_state.redo_stack.clear()
+            st.session_state.editor_widget = ""
+            st.session_state.editor_content = ""
+            st.session_state.previous_editor_value = ""
+            st.rerun()
+
+    if st.session_state.get("show_find", False):
+        f1, f2 = st.columns([3, 1])
+        with f1:
+            st.text_input("Find text", key="find_query", placeholder="Enter text to find")
+        with f2:
+            st.write("")
+            if st.button("Find next", use_container_width=True):
+                q = st.session_state.get("find_query", "")
+                content = st.session_state.get("editor_widget", "")
+                if q:
+                    start = st.session_state.get("find_position", 0)
+                    pos = content.lower().find(q.lower(), start)
+                    if pos == -1:
+                        pos = content.lower().find(q.lower(), 0)
+                    if pos >= 0:
+                        st.session_state.find_position = pos + len(q)
+                        st.success(f"Found match at character {pos + 1}.")
+                    else:
+                        st.warning("No matching text found.")
+        if st.session_state.get("show_replace", False):
+            r1, r2, r3 = st.columns([2, 2, 1])
+            with r1:
+                st.text_input("Replace with", key="replace_value", placeholder="Replacement text")
+            with r2:
+                st.write("")
+                st.caption("Replace selected term throughout the document")
+            with r3:
+                st.write("")
+                if st.button("Replace all", use_container_width=True):
+                    q = st.session_state.get("find_query", "")
+                    replacement = st.session_state.get("replace_value", "")
+                    if q:
+                        old = st.session_state.editor_widget
+                        new = re.sub(re.escape(q), lambda _: replacement, old, flags=re.IGNORECASE)
+                        if new != old:
+                            st.session_state.undo_stack.append(old)
+                            st.session_state.redo_stack.clear()
+                            st.session_state.editor_widget = new
+                            st.session_state.editor_content = new
+                            st.session_state.previous_editor_value = new
+                            st.success(f"Replaced {len(re.findall(re.escape(q), old, flags=re.IGNORECASE))} occurrence(s).")
+                            st.rerun()
+                        else:
+                            st.warning("No matching text found.")
+
+    st.text_area(
+        "Document content",
+        key="editor_widget",
+        height=430,
+        placeholder="Start writing your thoughts here...",
+        label_visibility="collapsed",
+        on_change=record_editor_change
+    )
+    current_text = st.session_state.editor_widget
+    words = len(current_text.split()) if current_text.strip() else 0
+    chars = len(current_text)
+    lines = len(current_text.splitlines()) if current_text else 1
+    st.markdown('</div>', unsafe_allow_html=True)
+
+    st.write("")
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Words", words)
+    m2.metric("Characters", chars)
+    m3.metric("Lines", lines)
+
+    save_col, info_col = st.columns([1, 3])
+    with save_col:
+        if st.button("Save document", type="primary", use_container_width=True):
+            doc_id = save_document(
+                st.session_state.user_id, title, current_text,
+                st.session_state.current_doc_id
+            )
+            st.session_state.current_doc_id = doc_id
+            st.session_state.editor_content = current_text
+            st.session_state.previous_editor_value = current_text
+            st.success("Document saved successfully.")
+    with info_col:
+        st.caption("Tip: Use Ctrl/Cmd + Z for Undo and Ctrl/Cmd + Y for Redo after editing.")
+
+# -------------------- MAIN PAGES --------------------
+def dashboard_page():
+    page_header("YOUR WORKSPACE", f"Good to see you, {st.session_state.username}.",
+                "A fresh page is always a good place to start.")
+    st.markdown("""
+    <div class="hero">
+      <div style="font-size:10px;letter-spacing:1.7px;font-weight:800;color:#c6c6ff;">READY WHEN YOU ARE</div>
+      <h2 style="margin-top:10px;">Start writing something great.</h2>
+      <p>Open a clean page and let your ideas flow.</p>
+    </div>
+    """, unsafe_allow_html=True)
+    docs = get_documents(st.session_state.user_id)
+    st.write("")
+    c1, c2 = st.columns(2)
+    c1.metric("Saved documents", len(docs))
+    c2.metric("Workspace", "Personal")
+    st.subheader("Recent documents")
+    if docs:
+        for doc in docs[:5]:
+            with st.container(border=True):
+                c1, c2 = st.columns([4, 1])
+                c1.markdown(f"**📄 {doc['title']}**")
+                c1.caption(f"Last updated: {doc['updated_at']}")
+                if c2.button("Open", key=f"open_dash_{doc['id']}", use_container_width=True):
+                    load_editor_document(doc)
+                    st.rerun()
+    else:
+        st.info("Your saved documents will appear here. Create your first document from the Text Editor page.")
+
+def documents_page():
+    page_header("YOUR LIBRARY", "My Documents", "All your saved writing, together.")
+    docs = get_documents(st.session_state.user_id)
+    if not docs:
+        st.info("No documents yet. Open Text Editor to create your first document.")
+        return
+    for doc in docs:
+        with st.container(border=True):
+            a, b, c = st.columns([4, 1, 1])
+            a.markdown(f"**📄 {doc['title']}**")
+            a.caption(f"Updated: {doc['updated_at']} · {len(doc['content'])} characters")
+            if b.button("Open", key=f"open_doc_{doc['id']}", use_container_width=True):
+                load_editor_document(doc)
+                st.rerun()
+            if c.button("Delete", key=f"delete_doc_{doc['id']}", use_container_width=True):
+                delete_document(st.session_state.user_id, doc["id"])
+                st.success("Document deleted.")
+                st.rerun()
+
+def profile_page():
+    page_header("ACCOUNT", "Your Profile", "Your WriteSpace account details.")
+    st.markdown('<div class="panel">', unsafe_allow_html=True)
+    st.subheader(st.session_state.username)
+    st.write("Personal WriteSpace account")
+    st.caption("Your documents are associated with your account.")
+    st.markdown('</div>', unsafe_allow_html=True)
+
+# -------------------- APP ROUTER --------------------
+if not st.session_state.authenticated:
+    auth_page()
+else:
+    with st.sidebar:
+        st.markdown('<div class="brand"><span class="brand-mark">W</span>WriteSpace</div>', unsafe_allow_html=True)
+        st.caption("YOUR PERSONAL WRITING SPACE")
+        page = st.radio(
+            "NAVIGATION",
+            ["Dashboard", "Text Editor", "My Documents", "Profile"],
+            index=["Dashboard", "Text Editor", "My Documents", "Profile"].index(st.session_state.page)
+            if st.session_state.page in ["Dashboard", "Text Editor", "My Documents", "Profile"] else 0
+        )
+        st.session_state.page = page
+        st.divider()
+        st.markdown(f"**{st.session_state.username}**")
+        if st.button("Log out", use_container_width=True):
+            for key in list(st.session_state.keys()):
+                del st.session_state[key]
+            st.rerun()
+
+    if st.session_state.page == "Dashboard":
+        dashboard_page()
+    elif st.session_state.page == "Text Editor":
+        editor_page()
+    elif st.session_state.page == "My Documents":
+        documents_page()
+    elif st.session_state.page == "Profile":
+        profile_page()
