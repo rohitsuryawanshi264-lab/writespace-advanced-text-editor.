@@ -522,49 +522,60 @@ def request_new_document():
 def cancel_new_document():
     st.session_state.show_new_document_warning = False
 
+
 def editor_page():
     page_header("YOUR WRITING SPACE", "Text Editor", "Keep it simple. Let the words do the work.")
+
     if not st.session_state.editor_initialized:
         st.session_state.editor_widget = st.session_state.editor_content
         st.session_state.editor_initialized = True
 
     top1, top2 = st.columns([3, 1])
+
     with top1:
-        title = st.text_input("Document title", key="editor_title", label_visibility="collapsed",
-                              placeholder="Untitled document")
+        title = st.text_input(
+            "Document title",
+            key="editor_title",
+            label_visibility="collapsed",
+            placeholder="Untitled document"
+        )
+
     with top2:
         st.button(
-    "＋ New document",
-    use_container_width=True,
-    on_click=request_new_document
-)
-   
-
-if st.session_state.show_new_document_warning:
-    st.warning(
-        "You have unsaved changes. "
-        "Creating a new document will discard them."
-    )
-
-    warning_col1, warning_col2 = st.columns(2)
-
-    with warning_col1:
-        st.button(
-            "Discard changes",
-            type="primary",
+            "＋ New document",
             use_container_width=True,
-            on_click=create_new_document
+            on_click=request_new_document
         )
 
-    with warning_col2:
-        st.button(
-            "Keep editing",
-            use_container_width=True,
-            on_click=cancel_new_document
+    # Unsaved changes warning
+    if st.session_state.show_new_document_warning:
+        st.warning(
+            "You have unsaved changes. "
+            "Creating a new document will discard them."
         )
 
+        warning_col1, warning_col2 = st.columns(2)
+
+        with warning_col1:
+            st.button(
+                "Discard changes",
+                type="primary",
+                use_container_width=True,
+                on_click=create_new_document
+            )
+
+        with warning_col2:
+            st.button(
+                "Keep editing",
+                use_container_width=True,
+                on_click=cancel_new_document
+            )
+
+    # Editor panel - always visible
     st.markdown('<div class="panel">', unsafe_allow_html=True)
+
     tool1, tool2, tool3, tool4, tool5, tool6 = st.columns(6)
+
     with tool1:
         if st.button("↶ Undo", use_container_width=True, disabled=not st.session_state.undo_stack):
             current = st.session_state.editor_widget
@@ -574,6 +585,7 @@ if st.session_state.show_new_document_warning:
             st.session_state.previous_editor_value = previous
             st.session_state.editor_widget = previous
             st.rerun()
+
     with tool2:
         if st.button("↷ Redo", use_container_width=True, disabled=not st.session_state.redo_stack):
             current = st.session_state.editor_widget
@@ -583,18 +595,29 @@ if st.session_state.show_new_document_warning:
             st.session_state.previous_editor_value = following
             st.session_state.editor_widget = following
             st.rerun()
+
     with tool3:
         if st.button("⌕ Find", use_container_width=True):
             st.session_state.show_find = not st.session_state.get("show_find", False)
             st.session_state.show_replace = False
+
     with tool4:
         if st.button("⇄ Replace", use_container_width=True):
             st.session_state.show_replace = not st.session_state.get("show_replace", False)
             st.session_state.show_find = True
+
     with tool5:
-        content_for_download = st.session_state.get("editor_widget", st.session_state.editor_content)
-        st.download_button("↓ Download", content_for_download, file_name=(title or "document") + ".txt",
-                           mime="text/plain", use_container_width=True)
+        content_for_download = st.session_state.get(
+            "editor_widget", st.session_state.editor_content
+        )
+        st.download_button(
+            "↓ Download",
+            content_for_download,
+            file_name=(title or "document") + ".txt",
+            mime="text/plain",
+            use_container_width=True
+        )
+
     with tool6:
         if st.button("⌫ Clear", use_container_width=True):
             st.session_state.undo_stack.append(st.session_state.editor_widget)
@@ -604,51 +627,81 @@ if st.session_state.show_new_document_warning:
             st.session_state.previous_editor_value = ""
             st.rerun()
 
+    # Find functionality
     if st.session_state.get("show_find", False):
         f1, f2 = st.columns([3, 1])
+
         with f1:
-            st.text_input("Find text", key="find_query", placeholder="Enter text to find")
+            st.text_input(
+                "Find text",
+                key="find_query",
+                placeholder="Enter text to find"
+            )
+
         with f2:
             st.write("")
             if st.button("Find next", use_container_width=True):
                 q = st.session_state.get("find_query", "")
                 content = st.session_state.get("editor_widget", "")
+
                 if q:
                     start = st.session_state.get("find_position", 0)
                     pos = content.lower().find(q.lower(), start)
+
                     if pos == -1:
                         pos = content.lower().find(q.lower(), 0)
+
                     if pos >= 0:
                         st.session_state.find_position = pos + len(q)
                         st.success(f"Found match at character {pos + 1}.")
                     else:
                         st.warning("No matching text found.")
+
+        # Replace functionality
         if st.session_state.get("show_replace", False):
             r1, r2, r3 = st.columns([2, 2, 1])
+
             with r1:
-                st.text_input("Replace with", key="replace_value", placeholder="Replacement text")
+                st.text_input(
+                    "Replace with",
+                    key="replace_value",
+                    placeholder="Replacement text"
+                )
+
             with r2:
                 st.write("")
                 st.caption("Replace selected term throughout the document")
+
             with r3:
                 st.write("")
                 if st.button("Replace all", use_container_width=True):
                     q = st.session_state.get("find_query", "")
                     replacement = st.session_state.get("replace_value", "")
+
                     if q:
                         old = st.session_state.editor_widget
-                        new = re.sub(re.escape(q), lambda _: replacement, old, flags=re.IGNORECASE)
+                        new = re.sub(
+                            re.escape(q),
+                            lambda _: replacement,
+                            old,
+                            flags=re.IGNORECASE
+                        )
+
                         if new != old:
                             st.session_state.undo_stack.append(old)
                             st.session_state.redo_stack.clear()
                             st.session_state.editor_widget = new
                             st.session_state.editor_content = new
                             st.session_state.previous_editor_value = new
-                            st.success(f"Replaced {len(re.findall(re.escape(q), old, flags=re.IGNORECASE))} occurrence(s).")
+
+                            st.success(
+                                f"Replaced {len(re.findall(re.escape(q), old, flags=re.IGNORECASE))} occurrence(s)."
+                            )
                             st.rerun()
                         else:
                             st.warning("No matching text found.")
 
+    # Main writing area
     st.text_area(
         "Document content",
         key="editor_widget",
@@ -657,33 +710,46 @@ if st.session_state.show_new_document_warning:
         label_visibility="collapsed",
         on_change=record_editor_change
     )
+
     current_text = st.session_state.editor_widget
+
     words = len(current_text.split()) if current_text.strip() else 0
     chars = len(current_text)
     lines = len(current_text.splitlines()) if current_text else 1
+
     st.markdown('</div>', unsafe_allow_html=True)
 
+    # Document statistics
     st.write("")
     m1, m2, m3 = st.columns(3)
     m1.metric("Words", words)
     m2.metric("Characters", chars)
     m3.metric("Lines", lines)
 
+    # Save document
     save_col, info_col = st.columns([1, 3])
+
     with save_col:
         if st.button("Save document", type="primary", use_container_width=True):
             doc_id = save_document(
-                st.session_state.user_id, title, current_text,
+                st.session_state.user_id,
+                title,
+                current_text,
                 st.session_state.current_doc_id
             )
+
             st.session_state.current_doc_id = doc_id
             st.session_state.editor_content = current_text
             st.session_state.previous_editor_value = current_text
             st.session_state.saved_editor_title = title
             st.session_state.saved_editor_content = current_text
+
             st.success("Document saved successfully.")
+
     with info_col:
         st.caption("Tip: Use Ctrl/Cmd + Z for Undo and Ctrl/Cmd + Y for Redo after editing.")
+
+ 
 
 # -------------------- MAIN PAGES --------------------
 def dashboard_page():
