@@ -117,6 +117,9 @@ defaults = {
     "editor_initialized": False,
     "auth_mode": "Login",
     "flash_message": "",
+"saved_editor_title": "Untitled document",
+"saved_editor_content": "",
+"show_new_document_warning": False,
 }
 for key, value in defaults.items():
     if key not in st.session_state:
@@ -430,11 +433,15 @@ def load_editor_document(doc):
     st.session_state.current_doc_id = doc["id"]
     st.session_state.editor_title = doc["title"]
     st.session_state.editor_content = doc["content"]
+    st.session_state.saved_editor_title = doc["title"]
+st.session_state.saved_editor_content = doc["content"]
+st.session_state.show_new_document_warning = False
     st.session_state.previous_editor_value = doc["content"]
     st.session_state.undo_stack = []
     st.session_state.redo_stack = []
     st.session_state.editor_initialized = True
     st.session_state.page = "Text Editor"
+
 
 
 def create_new_document():
@@ -448,6 +455,31 @@ def create_new_document():
     st.session_state.editor_initialized = True
     st.session_state.show_find = False
     st.session_state.show_replace = False
+    st.session_state.saved_editor_title = "Untitled document"
+    st.session_state.saved_editor_content = ""
+    st.session_state.show_new_document_warning = False
+
+
+def request_new_document():
+    current_title = st.session_state.get(
+        "editor_title", "Untitled document"
+    )
+    current_content = st.session_state.get("editor_widget", "")
+
+    saved_title = st.session_state.get(
+        "saved_editor_title", "Untitled document"
+    )
+    saved_content = st.session_state.get("saved_editor_content", "")
+
+    if current_title != saved_title or current_content != saved_content:
+        st.session_state.show_new_document_warning = True
+    else:
+        create_new_document()
+
+
+def cancel_new_document():
+    st.session_state.show_new_document_warning = False
+
 
 def editor_page():
     page_header("YOUR WRITING SPACE", "Text Editor", "Keep it simple. Let the words do the work.")
@@ -463,8 +495,32 @@ def editor_page():
         st.button(
     "＋ New document",
     use_container_width=True,
-    on_click=create_new_document
+    on_click=request_new_document
 )
+   
+
+if st.session_state.show_new_document_warning:
+    st.warning(
+        "You have unsaved changes. "
+        "Creating a new document will discard them."
+    )
+
+    warning_col1, warning_col2 = st.columns(2)
+
+    with warning_col1:
+        st.button(
+            "Discard changes",
+            type="primary",
+            use_container_width=True,
+            on_click=create_new_document
+        )
+
+    with warning_col2:
+        st.button(
+            "Keep editing",
+            use_container_width=True,
+            on_click=cancel_new_document
+        )
 
     st.markdown('<div class="panel">', unsafe_allow_html=True)
     tool1, tool2, tool3, tool4, tool5, tool6 = st.columns(6)
@@ -582,6 +638,8 @@ def editor_page():
             st.session_state.current_doc_id = doc_id
             st.session_state.editor_content = current_text
             st.session_state.previous_editor_value = current_text
+            st.session_state.saved_editor_title = title
+st.session_state.saved_editor_content = current_text
             st.success("Document saved successfully.")
     with info_col:
         st.caption("Tip: Use Ctrl/Cmd + Z for Undo and Ctrl/Cmd + Y for Redo after editing.")
