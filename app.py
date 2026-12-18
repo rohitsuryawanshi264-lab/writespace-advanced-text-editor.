@@ -153,6 +153,25 @@ div[data-testid="stMetricValue"] { color:#202744; font-family:'Manrope',sans-ser
 div[data-testid="stAlert"] { border-radius:10px; }
 hr { border-color:#e8eaf2; }
 .small-note { color:#9298aa; font-size:11px; }
+
+/* Fix radio button readability */
+div[data-testid="stRadio"] label,
+div[data-testid="stRadio"] label p,
+div[data-testid="stRadio"] label span {
+    color: #202744 !important;
+    font-weight: 600 !important;
+}
+
+/* Radio button selection color */
+div[data-testid="stRadio"] input {
+    accent-color: #6658e8 !important;
+}
+
+/* Radio button layout */
+div[data-testid="stRadio"] [role="radiogroup"] {
+    gap: 20px;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
