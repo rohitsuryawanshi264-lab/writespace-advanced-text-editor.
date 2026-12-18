@@ -172,6 +172,35 @@ div[data-testid="stRadio"] [role="radiogroup"] {
     gap: 20px;
 }
 
+
+/* Make form labels readable */
+.stTextInput label,
+.stTextInput label p,
+.stTextInput label span {
+    color: #202744 !important;
+    font-weight: 600 !important;
+    font-size: 14px !important;
+}
+
+/* Make input text readable */
+.stTextInput input {
+    color: #202744 !important;
+    background-color: #ffffff !important;
+    border: 1px solid #d9ddec !important;
+}
+
+/* Make placeholder text visible */
+.stTextInput input::placeholder {
+    color: #9298aa !important;
+    opacity: 1 !important;
+}
+
+/* Improve form button text */
+.stFormSubmitButton button {
+    color: #ffffff !important;
+    font-weight: 700 !important;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
