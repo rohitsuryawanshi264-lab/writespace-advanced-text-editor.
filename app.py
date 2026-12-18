@@ -269,6 +269,54 @@ div[data-testid="stMetric"] [data-testid="stMetricDelta"] {
     font-weight: 800 !important;
 }
 
+
+/* TEXT EDITOR - BUTTON READABILITY */
+div.stButton > button,
+div.stDownloadButton > button {
+    background-color: #ffffff !important;
+    color: #202744 !important;
+    border: 1px solid #d9ddec !important;
+    font-weight: 700 !important;
+    opacity: 1 !important;
+}
+
+/* Primary buttons */
+div.stButton > button[kind="primary"],
+div.stFormSubmitButton > button {
+    background: #6658e8 !important;
+    color: #ffffff !important;
+    border: none !important;
+}
+
+/* Button hover */
+div.stButton > button:hover,
+div.stDownloadButton > button:hover {
+    background-color: #eeeaff !important;
+    color: #4035b5 !important;
+}
+
+/* Document title input */
+div[data-testid="stTextInput"] input {
+    background-color: #ffffff !important;
+    color: #202744 !important;
+    border: 1px solid #d9ddec !important;
+}
+
+/* Main writing area */
+div[data-testid="stTextArea"] textarea {
+    background-color: #ffffff !important;
+    color: #202744 !important;
+    border: 1px solid #d9ddec !important;
+    font-size: 15px !important;
+}
+
+/* Placeholder text */
+div[data-testid="stTextArea"] textarea::placeholder,
+div[data-testid="stTextInput"] input::placeholder {
+    color: #9298aa !important;
+    opacity: 1 !important;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
@@ -388,6 +436,19 @@ def load_editor_document(doc):
     st.session_state.editor_initialized = True
     st.session_state.page = "Text Editor"
 
+
+def create_new_document():
+    st.session_state.current_doc_id = None
+    st.session_state.editor_title = "Untitled document"
+    st.session_state.editor_content = ""
+    st.session_state.editor_widget = ""
+    st.session_state.previous_editor_value = ""
+    st.session_state.undo_stack = []
+    st.session_state.redo_stack = []
+    st.session_state.editor_initialized = True
+    st.session_state.show_find = False
+    st.session_state.show_replace = False
+
 def editor_page():
     page_header("YOUR WRITING SPACE", "Text Editor", "Keep it simple. Let the words do the work.")
     if not st.session_state.editor_initialized:
@@ -399,15 +460,11 @@ def editor_page():
         title = st.text_input("Document title", key="editor_title", label_visibility="collapsed",
                               placeholder="Untitled document")
     with top2:
-        if st.button("＋ New document", use_container_width=True):
-            st.session_state.current_doc_id = None
-            st.session_state.editor_title = "Untitled document"
-            st.session_state.editor_content = ""
-            st.session_state.previous_editor_value = ""
-            st.session_state.editor_widget = ""
-            st.session_state.undo_stack = []
-            st.session_state.redo_stack = []
-            st.rerun()
+        st.button(
+    "＋ New document",
+    use_container_width=True,
+    on_click=create_new_document
+)
 
     st.markdown('<div class="panel">', unsafe_allow_html=True)
     tool1, tool2, tool3, tool4, tool5, tool6 = st.columns(6)
